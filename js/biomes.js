@@ -1,0 +1,61 @@
+// The five landscapes the canyon passes through, in this order, then round again.
+// `strata` (the height of the rock ledges) shapes the rock, so the physics uses it too;
+// everything else is colour and light. Colours are linear; light values may exceed 1.
+
+export const BIOMES = [
+  {
+    name: "Red Rock",
+    strata: 1.0,
+    rockA: [0.52, 0.22, 0.12], rockB: [0.74, 0.42, 0.24], top: [0.80, 0.58, 0.36],
+    glow: [0, 0, 0], glowAmt: 0, wet: 0.05,
+    liquid: [0.05, 0.16, 0.12], liquidKind: 0,
+    skyTop: [0.20, 0.38, 0.74], skyHor: [0.96, 0.72, 0.52],
+    sunDir: [0.42, 0.36, 0.83], sunCol: [1.9, 1.38, 0.95],
+    fog: [0.86, 0.62, 0.45], fogDen: 0.0019, night: 0, exposure: 1.0,
+    accent: [1.0, 0.72, 0.25], dust: [1.0, 0.8, 0.6],
+  },
+  {
+    name: "Glacier",
+    strata: 0.15,
+    rockA: [0.30, 0.38, 0.47], rockB: [0.45, 0.66, 0.82], top: [0.93, 0.96, 1.0],
+    glow: [0.2, 0.6, 1.0], glowAmt: 0, wet: 0.6,
+    liquid: [0.02, 0.20, 0.24], liquidKind: 0,
+    skyTop: [0.12, 0.30, 0.72], skyHor: [0.70, 0.84, 0.96],
+    sunDir: [-0.35, 0.72, 0.60], sunCol: [1.75, 1.72, 1.62],
+    fog: [0.70, 0.82, 0.94], fogDen: 0.0022, night: 0, exposure: 0.9,
+    accent: [0.35, 0.9, 1.0], dust: [1.0, 1.0, 1.0],
+  },
+  {
+    name: "Dusk",
+    strata: 0.8,
+    rockA: [0.42, 0.20, 0.28], rockB: [0.62, 0.34, 0.36], top: [0.70, 0.48, 0.46],
+    glow: [1.0, 0.4, 0.6], glowAmt: 0, wet: 0.2,
+    liquid: [0.03, 0.03, 0.08], liquidKind: 0,
+    skyTop: [0.09, 0.07, 0.25], skyHor: [1.0, 0.42, 0.30],
+    sunDir: [-0.52, 0.10, 0.85], sunCol: [2.0, 0.80, 0.45],
+    fog: [0.62, 0.30, 0.38], fogDen: 0.0024, night: 0.25, exposure: 1.15,
+    accent: [1.0, 0.45, 0.75], dust: [1.0, 0.6, 0.7],
+  },
+  {
+    name: "Ember",
+    strata: 0.35,
+    rockA: [0.07, 0.06, 0.06], rockB: [0.16, 0.12, 0.10], top: [0.28, 0.26, 0.25],
+    glow: [3.2, 0.95, 0.22], glowAmt: 1.0, wet: 0.1,
+    liquid: [3.0, 0.85, 0.15], liquidKind: 1,
+    skyTop: [0.10, 0.04, 0.03], skyHor: [0.55, 0.20, 0.08],
+    sunDir: [0.30, 0.25, 0.92], sunCol: [1.2, 0.55, 0.28],
+    fog: [0.36, 0.13, 0.06], fogDen: 0.0042, night: 0.4, exposure: 1.25,
+    accent: [1.0, 0.55, 0.15], dust: [1.0, 0.5, 0.2],
+  },
+  {
+    name: "Neon",
+    strata: 0.55,
+    rockA: [0.05, 0.06, 0.10], rockB: [0.09, 0.07, 0.16], top: [0.12, 0.16, 0.24],
+    glow: [0.25, 1.6, 2.6], glowAmt: 1.0, wet: 0.5,
+    liquid: [0.15, 1.6, 2.2], liquidKind: 2,
+    skyTop: [0.005, 0.01, 0.035], skyHor: [0.06, 0.05, 0.16],
+    sunDir: [-0.25, 0.55, 0.80], sunCol: [0.40, 0.52, 0.95],
+    fog: [0.04, 0.05, 0.14], fogDen: 0.0030, night: 1.0, exposure: 1.4,
+    accent: [0.3, 1.0, 0.95], dust: [0.5, 1.0, 1.0],
+  },
+];

@@ -1,0 +1,11 @@
+{
+  "name": "riftwing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A wingsuit run through an endless ray-marched canyon (WebGL 2, no build step)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
