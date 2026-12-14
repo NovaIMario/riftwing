@@ -25,31 +25,43 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
   const canFloatTarget = !!gl.getExtension("EXT_color_buffer_float");
 
   // ---------------------------------------------------------------- programs
-  function shader(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(s);
-      throw new Error(`shader compile failed: ${log}`);
-    }
-    return s;
-  }
-  function program(vs, fs) {
+  // The canyon shader takes seconds to compile on some GPUs. With KHR_parallel_shader_compile the
+  // driver compiles on its own threads: start a build, keep drawing, and use the program once it
+  // reports done. That keeps the page alive while it loads and quality changes free of freezes.
+  const par = gl.getExtension("KHR_parallel_shader_compile");
+  function start(vs, fs) {
     const p = gl.createProgram();
-    gl.attachShader(p, shader(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+    const v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(v, vs);
+    gl.compileShader(v);
+    gl.shaderSource(f, fs);
+    gl.compileShader(f);
+    gl.attachShader(p, v);
+    gl.attachShader(p, f);
     gl.linkProgram(p);
+    return { p, v, f, ok: false };
+  }
+  const isReady = (job) => job.ok || !par || gl.getProgramParameter(job.p, par.COMPLETION_STATUS_KHR);
+  function finish(job) {                       // blocks if the build isn't done yet
+    if (job.ok) return job.p;
+    const { p, v, f } = job;
+    for (const s of [v, f]) {
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`shader compile failed: ${gl.getShaderInfoLog(s)}`);
+    }
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`link failed: ${gl.getProgramInfoLog(p)}`);
     const locs = new Map();
     p.u = (name) => {
       if (!locs.has(name)) locs.set(name, gl.getUniformLocation(p, name));
       return locs.get(name);
     };
+    job.ok = true;
     return p;
   }
-  const marchProgs = {};
-  const marchProg = (name) => (marchProgs[name] ||= program(FULLSCREEN_VS, marchFS(QUALITY[name])));
+  const program = (vs, fs) => finish(start(vs, fs));
+  const marchJobs = {};
+  const marchJob = (name) => (marchJobs[name] ||= start(FULLSCREEN_VS, marchFS(QUALITY[name])));
+  const marchProg = (name) => finish(marchJob(name));
+  marchJob(quality === "auto" || !QUALITY[quality] ? "medium" : quality);   // the slow one first
   const progDown = program(FULLSCREEN_VS, BLOOM_DOWN_FS);
   const progBlur = program(FULLSCREEN_VS, BLUR_FS);
   const progComp = program(FULLSCREEN_VS, COMPOSITE_FS);
@@ -146,13 +158,27 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
   };
 
   // ---------------------------------------------------------------- state
-  let qName = quality === "auto" ? "medium" : quality, auto = quality === "auto";
+  let qName = quality === "auto" || !QUALITY[quality] ? "medium" : quality, auto = quality === "auto";
+  let pendingQ = null;      // a preset chosen while its shader was still building
   let scale = QUALITY[qName].maxScale * 0.85;
   let scene = null, bloomA = null, bloomB = null;
   let outW = 0, outH = 0;
   let tables = { world: null, z0: NaN, k0: NaN, maxY: 0 };
   const perf = { ema: 16.7, acc: 0, good: 0, fps: 60, cool: 4000, frozen: false };
-  marchProg(qName);
+
+  // Resolves once the first preset can draw; then the others build in the background, so the
+  // automatic quality can move between them without a pause.
+  const ready = new Promise((resolve, reject) => {
+    const poll = () => {
+      try {
+        if (!isReady(marchJob(qName))) { setTimeout(poll, 25); return; }
+        marchProg(qName);
+        resolve();
+        if (par) setTimeout(() => { for (const q of Object.keys(QUALITY)) marchJob(q); }, 400);
+      } catch (err) { reject(err); }
+    };
+    setTimeout(poll, 0);
+  });
 
   function sizeTargets() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -231,22 +257,35 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
       perf.good = 0;
       perf.cool = 12000;
       if (scale > 0.42) scale = Math.max(0.4, scale * 0.88);
-      else if (auto && qName !== "low") setQuality(qName === "high" ? "medium" : "low", true);
+      else if (auto && qName !== "low") autoSwitch(qName === "high" ? "medium" : "low", true);
     } else if (perf.ema < 17.6 && perf.cool <= 0) {
       if (scale < max) {
         scale = Math.min(max, scale * 1.05);
         perf.cool = 2500;
-      } else if (auto && qName !== "high" && ++perf.good >= 6) setQuality(qName === "low" ? "medium" : "high", true);
+      } else if (auto && qName !== "high" && ++perf.good >= 6) autoSwitch(qName === "low" ? "medium" : "high", false);
     }
   }
 
+  // Move to another preset once its shader is built. Without parallel compiling a build blocks,
+  // so then only step down (once, when the GPU can't keep up even at low resolution).
+  function autoSwitch(name, down) {
+    if (!par && !down) return;
+    if (isReady(marchJob(name))) apply(name);
+  }
+
   function setQuality(name, keepAuto = false) {
-    if (name === "auto") { auto = true; return; }
+    if (name === "auto") { auto = true; onQuality?.(qName, auto); return; }
     if (!QUALITY[name]) return;
     if (!keepAuto) auto = false;
+    if (!isReady(marchJob(name))) { pendingQ = name; return; }   // render() switches when it's built
+    pendingQ = null;
+    apply(name);
+  }
+
+  function apply(name) {
     const prev = qName;
-    qName = name;
     marchProg(name);
+    qName = name;
     const max = QUALITY[name].maxScale;
     scale = prev === name ? scale : Math.min(max, name === "low" ? max : max * 0.7);
     perf.good = 0;
@@ -261,6 +300,7 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
    * dust: {vel, streak, color, alpha}, ribbons: [{data, count, color}], fx: {speed, boost, danger, flash, dim} }
    */
   function render(fr) {
+    if (pendingQ && isReady(marchJob(pendingQ))) { const q = pendingQ; pendingQ = null; apply(q); }
     adapt(fr.dtMs);
     sizeTargets();
     updateTables(fr.world, fr.cam.pos[2]);
@@ -279,6 +319,7 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
     cameraUniforms(p, fr.cam);
     gl.uniform2f(p.u("uRes"), scene.w, scene.h);
     gl.uniform1f(p.u("uPix"), 2 * fr.cam.tanY / scene.h);
+    gl.uniform1i(p.u("uZero"), 0);
     gl.uniform1f(p.u("uTime"), fr.time);
     gl.uniform1f(p.u("uMaxY"), tables.maxY);
     gl.uniform3fv(p.u("uSunDir"), L.sunDir);
@@ -441,11 +482,12 @@ export function createRenderer(canvas, { quality = "auto", onQuality } = {}) {
 
   return {
     gl,
+    ready,
     render,
     probe,
     bench,
     setQuality,
-    get quality() { return auto ? `auto (${qName})` : qName; },
+    get quality() { return (auto ? `auto (${qName})` : qName) + (pendingQ ? `, loading ${pendingQ}` : ""); },
     get scale() { return scale; },
     get fps() { return perf.fps; },
     get size() { return scene ? [scene.w, scene.h] : [0, 0]; },

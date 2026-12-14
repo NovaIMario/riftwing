@@ -30,15 +30,23 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 
 let renderer = null;
 try {
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // paint the loading screen first
   renderer = createRenderer(canvas, {
     quality: settings.quality,
-    onQuality: () => { if ($("qualityNow")) $("qualityNow").textContent = renderer.quality; },
+    onQuality: () => { if (renderer && $("qualityNow")) $("qualityNow").textContent = renderer.quality; },
   });
+  if (renderer) await renderer.ready;
 } catch (err) {
   console.error(err);
+  renderer = null;
   $("noglMsg").textContent = `The renderer failed to start: ${err.message}`;
 }
+function hideLoading() {
+  document.body.classList.add("ready");
+  setTimeout(() => $("loading")?.remove(), 700);
+}
 if (!renderer) {
+  hideLoading();
   showScreen(document, "nogl");
   throw new Error("no WebGL 2");
 }
@@ -334,7 +342,7 @@ function frame(now) {
 applySettings();
 startAttract();
 requestAnimationFrame(frame);
-document.body.classList.add("ready");
+hideLoading();
 
 // ------------------------------------------------------------------ debug hooks (?debug)
 if (DEBUG) {

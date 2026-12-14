@@ -154,6 +154,8 @@ uniform vec4 uRingN[6];  // normal, collected glow
 uniform vec3 uRingCol;
 uniform sampler3D uNoiseS;  // the same noise through a mip-mapped sampler, for shading
 uniform float uPix;         // the angle one pixel covers at the centre of the view
+uniform int uZero;          // always 0. Loops that start from it can't be unrolled, so map() is
+                            // compiled once per loop instead of once per step: much faster builds.
 
 out vec4 outColor;
 
@@ -219,7 +221,7 @@ float map(vec3 p, bool rings) {
   float s = suitSd(p);
   if (s < d) { d = s; gMat = gPart; }
   if (rings) {
-    for (int i = 0; i < 6; i++) {
+    for (int i = uZero; i < 6; i++) {
       float r = ringSd(p, uRing[i], uRingN[i].xyz);
       if (r < d) { d = r; gMat = 10.0 + float(i); }
     }
@@ -227,11 +229,15 @@ float map(vec3 p, bool rings) {
   return d;
 }
 
+// the tetrahedron of samples, in a loop: one copy of map() in the compiled shader, not four
 vec3 calcNormal(vec3 p, float t) {
   float e = 0.002 + 0.0007 * t;
-  const vec2 k = vec2(1.0, -1.0);
-  return normalize(k.xyy * map(p + k.xyy * e, true) + k.yyx * map(p + k.yyx * e, true) +
-                   k.yxy * map(p + k.yxy * e, true) + k.xxx * map(p + k.xxx * e, true));
+  vec3 n = vec3(0.0);
+  for (int i = uZero; i < 4; i++) {
+    vec3 k = 2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0;
+    n += k * map(p + k * e, true);
+  }
+  return normalize(n);
 }
 
 // Fine rock detail as shading only: tilt the normal along a small noise's gradient.
@@ -251,7 +257,7 @@ vec3 bump(vec3 p, vec3 n, float t, float amt) {
 float softShadow(vec3 ro, vec3 rd) {
 #if SH_STEPS > 0
   float res = 1.0, t = 0.3;
-  for (int i = 0; i < SH_STEPS; i++) {
+  for (int i = uZero; i < SH_STEPS; i++) {
     vec3 p = ro + rd * t;
     float h = min(mapRock(p), suitSd(p));
     res = min(res, 8.0 * h / t);
@@ -267,7 +273,7 @@ float softShadow(vec3 ro, vec3 rd) {
 float calcAO(vec3 p, vec3 n) {
 #if AO_N > 0
   float occ = 0.0, w = 1.0, tot = 0.0;
-  for (int i = 1; i <= AO_N; i++) {
+  for (int i = uZero + 1; i <= AO_N; i++) {
     float h = 0.6 * float(i * i);
     occ += clamp((h - mapRock(p + n * h)) / h, 0.0, 1.0) * w;
     tot += w;
@@ -369,7 +375,7 @@ vec3 lightRock(vec3 p, vec3 n, vec3 rd, vec3 alb, float wet, float sh, float ao)
 vec3 reflection(vec3 p, vec3 rr) {
 #if REFL_STEPS > 0
   float t = 0.4;
-  for (int i = 0; i < REFL_STEPS; i++) {
+  for (int i = uZero; i < REFL_STEPS; i++) {
     vec3 q = p + rr * t;
     float d = mapRock(q);
     if (d < 0.02 + 0.01 * t) {
@@ -401,7 +407,7 @@ void main() {
 
   float t = 0.05, d = 1e9, mat = 0.0, tPrev = 0.05;
   bool hit = false;
-  for (int i = 0; i < STEPS; i++) {
+  for (int i = uZero; i < STEPS; i++) {
     vec3 p = ro + rd * t;
     d = map(p, true);
     if (d < 0.0004 * t + 0.0015) { hit = true; mat = gMat; break; }
@@ -414,7 +420,7 @@ void main() {
   }
   if (hit && d < 0.0) {   // a long step went into the rock: find the surface between the last two
     float a = tPrev, b = t;
-    for (int k = 0; k < 5; k++) {
+    for (int k = uZero; k < 5; k++) {
       float m = 0.5 * (a + b);
       if (map(ro + rd * m, true) < 0.0) b = m; else a = m;
     }
@@ -443,11 +449,12 @@ void main() {
     palette(P2.z);
     vec3 n = calcNormal(p, t);
     gFp = t * uPix / max(abs(dot(n, rd)), 0.3);
+    // one shadow ray for every material, so the shader holds one copy of its loop
+    float sh = mat < 6.5 ? softShadow(p + n * 0.07, uSunDir) : 1.0;
     if (mat < 1.5) {                                   // rock
       float cover, vein;
       vec3 alb = rockAlbedo(p, n, cover, vein);
       n = bump(p, n, t, 0.3);
-      float sh = softShadow(p + n * 0.08, uSunDir);
       float ao = calcAO(p, n);
       col = lightRock(p, n, rd, alb, pX.y * (0.3 + 0.7 * cover), sh, ao);
       col += pG * vein * (0.6 + 0.4 * sin(uTime * 1.3 + p.z * 0.05));
@@ -460,7 +467,6 @@ void main() {
       vec3 wn = normalize(vec3((a - 0.5) * rip, 1.0, (b - 0.5) * rip));
       float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-rd, wn), 0.0), 5.0);
       vec3 refl = reflection(p + wn * 0.05, reflect(rd, wn));
-      float sh = softShadow(p + vec3(0.0, 0.1, 0.0), uSunDir);
       vec3 deep = pL * (0.2 + 0.5 * sh) * (1.0 - pX.w) + pL * pX.w * 0.03;
       col = mix(deep, refl, fres * pX.z);
       // emissive liquids: light flowing under (for lava) a crust of dark plates, hot at the seams
@@ -475,7 +481,6 @@ void main() {
       col += pL * pX.w * seam * 1.6;
       glow = pX.w * ((1.0 - crust) * 0.85 + seam);
     } else if (mat < 6.5) {                            // the suit
-      float sh = softShadow(p + n * 0.05, uSunDir);
       vec3 alb = mat < 4.5 ? vec3(0.035, 0.04, 0.05) : mat < 5.5 ? uSuitCol : vec3(0.85);
       vec3 q = (p - uSuitP) * uSuitM;
       if (mat > 4.5 && mat < 5.5 && abs(q.x) > 0.62) alb = vec3(0.9);   // white wingtips

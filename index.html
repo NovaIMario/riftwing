@@ -10,9 +10,31 @@
 <meta property="og:description" content="A wingsuit run through an endless canyon, drawn live by ray marching in WebGL 2.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/noise.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/biomes.js">
+<link rel="modulepreload" href="js/game.js">
+<link rel="modulepreload" href="js/flight.js">
+<link rel="modulepreload" href="js/pilot.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/shaders.js">
+<link rel="modulepreload" href="js/camera.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/hud.js">
+<link rel="modulepreload" href="js/view.js">
+<link rel="modulepreload" href="js/store.js">
 </head>
 <body>
 <canvas id="view" aria-label="Riftwing game view"></canvas>
+
+<div id="loading" class="loading" role="status">
+  <div class="logo">RIFTWING</div>
+  <div class="load-line"><span></span></div>
+  <p>Carving the canyon</p>
+</div>
 
 <div id="hud" hidden>
   <div class="hud-score">
