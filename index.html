@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Riftwing</title>
+<meta name="description" content="Fly a wingsuit through an endless ray-marched canyon. Skim the rock for a multiplier, thread the rings for boost, and see how far you get.">
+<meta name="theme-color" content="#140c0a">
+<meta property="og:title" content="Riftwing">
+<meta property="og:description" content="A wingsuit run through an endless canyon, drawn live by ray marching in WebGL 2.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Riftwing game view"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-score">
+    <div id="score" class="score">0</div>
+    <div class="row"><span id="mult" class="mult">×1.0</span><span id="combo" class="combo"></span></div>
+  </div>
+  <div class="hud-dist">
+    <div><span id="dist">0.00</span><small>km</small></div>
+    <div id="biomeName" class="biome"></div>
+  </div>
+  <div class="hud-speed">
+    <div><span id="speed">0</span><small>km/h</small></div>
+    <div id="boostBox" class="boost"><div id="boostFill"></div></div>
+  </div>
+  <div id="popups" class="popups" aria-live="polite"></div>
+  <div id="banner" class="banner"></div>
+  <div id="warn" class="warn" hidden>DOWNDRAFT · STAY IN THE CANYON</div>
+</div>
+<div id="fps" class="fps" hidden></div>
+
+<div id="touch" class="touch" hidden>
+  <div class="stick"><div class="knob"></div></div>
+  <div class="boost-pad">BOOST</div>
+</div>
+
+<section id="title" class="screen title" hidden>
+  <div class="title-block">
+    <h1 class="logo">RIFTWING</h1>
+    <p class="tag">Skim the rock. Thread the rings. Don't touch.</p>
+    <div class="menu">
+      <button id="play" class="primary">Fly <kbd>Enter</kbd></button>
+      <button id="daily">Today's canyon <kbd>D</kbd></button>
+      <button id="openHelp">How to fly</button>
+      <button id="openSettings">Settings</button>
+    </div>
+    <p id="seedLine" class="seed" hidden></p>
+    <p id="bestLine" class="best"></p>
+  </div>
+  <p class="credit">Every frame ray-marched live in WebGL 2 · <a href="https://github.com/NovaIMario/riftwing">source</a></p>
+</section>
+
+<section id="help" class="screen panel-screen" hidden>
+  <div class="panel">
+    <h2>How to fly</h2>
+    <table class="keys">
+      <tr><td><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></td><td>bank and turn</td></tr>
+      <tr><td><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd></td><td>climb and dive (invert it in Settings)</td></tr>
+      <tr><td><kbd>Space</kbd> or <kbd>Shift</kbd></td><td>boost</td></tr>
+      <tr><td><kbd>C</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>camera · mute · pause</td></tr>
+      <tr><td>Touch</td><td>drag on the left to steer, hold on the right to boost</td></tr>
+      <tr><td>Gamepad</td><td>left stick, <kbd>A</kbd> or the right trigger to boost</td></tr>
+    </table>
+    <ul class="rules">
+      <li>Flying close to the rock multiplies your score, up to <b>×5</b> within a metre.</li>
+      <li>Pull away after skimming it for a <b>graze</b> bonus: close, closer, razor.</li>
+      <li>Rings refill boost. Take them in a row to build a chain; each one in the chain pays more.</li>
+      <li>Diving gains speed, climbing costs it. The canyon gets faster, narrower and busier the farther you go.</li>
+    </ul>
+    <button id="closeHelp" class="primary">Back</button>
+  </div>
+</section>
+
+<section id="settings" class="screen panel-screen" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="row">Graphics
+      <select id="setQuality">
+        <option value="auto">Auto</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </label>
+    <p class="note">Now: <span id="qualityNow"></span></p>
+    <label class="row">Camera
+      <select id="setCam">
+        <option value="chase">Chase</option>
+        <option value="helmet">Helmet</option>
+      </select>
+    </label>
+    <label class="row">Invert climb and dive <input id="setInvert" type="checkbox"></label>
+    <label class="row">Steering <input id="setSens" type="range" min="0.5" max="1.5" step="0.05"></label>
+    <label class="row">Volume <input id="setVolume" type="range" min="0" max="1" step="0.05"></label>
+    <label class="row">Mute <input id="setMuted" type="checkbox"></label>
+    <label class="row">Show frame rate <input id="setFps" type="checkbox"></label>
+    <button id="closeSettings" class="primary">Back</button>
+  </div>
+</section>
+
+<section id="pause" class="screen panel-screen" hidden>
+  <div class="panel">
+    <h2>Paused</h2>
+    <div class="menu">
+      <button id="resume" class="primary">Resume <kbd>Esc</kbd></button>
+      <button id="restart">Restart</button>
+      <button id="pauseSettings">Settings</button>
+      <button id="quit">Menu</button>
+    </div>
+  </div>
+</section>
+
+<section id="crash" class="screen panel-screen" hidden>
+  <div class="panel results">
+    <h2>Wiped out</h2>
+    <p id="rWhere" class="where"></p>
+    <div class="big-score"><span id="rScore">0</span><span id="rBest" class="new-best" hidden>New best</span></div>
+    <p id="rPrev" class="prev"></p>
+    <dl class="stats">
+      <div><dt>Distance</dt><dd id="rDist"></dd></div>
+      <div><dt>Top speed</dt><dd id="rTop"></dd></div>
+      <div><dt>Rings</dt><dd id="rRings"></dd></div>
+      <div><dt>Best chain</dt><dd id="rChain"></dd></div>
+      <div><dt>Grazes</dt><dd id="rGrazes"></dd></div>
+    </dl>
+    <div class="menu">
+      <button id="retry" class="primary">Retry <kbd>R</kbd></button>
+      <button id="newCanyon">New canyon <kbd>N</kbd></button>
+      <button id="share">Copy result</button>
+      <button id="toTitle">Menu <kbd>Esc</kbd></button>
+    </div>
+  </div>
+</section>
+
+<section id="nogl" class="screen panel-screen" hidden>
+  <div class="panel">
+    <h2>Riftwing needs WebGL 2</h2>
+    <p id="noglMsg">This browser or device doesn't offer WebGL 2. A recent Chrome, Edge, Firefox or Safari on a computer or phone with a GPU will run it.</p>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
