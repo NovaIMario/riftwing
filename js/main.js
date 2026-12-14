@@ -339,7 +339,7 @@ document.body.classList.add("ready");
 // ------------------------------------------------------------------ debug hooks (?debug)
 if (DEBUG) {
   window.riftwing = {
-    game, cam, renderer, settings,
+    game, cam, renderer, settings, audio,
     ready: true,
     /** Jump the current run to z metres down the canyon. */
     warp(z) {

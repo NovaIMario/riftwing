@@ -80,6 +80,10 @@ def play_test(page, problems: list[str]) -> None:
     turned = ev("riftwing.game.run.f.yaw") - yaw0
     if abs(turned) < 0.05:
         problems.append(f"play test: holding a steering key turned the flyer by only {turned:.3f} rad")
+    voices = ev("riftwing.audio.activeVoices")
+    print("play test: audio voices sounding in flight:", voices)
+    if not voices:
+        problems.append("play test: the audio is silent in flight")
     page.keyboard.press("Escape")
     expect("paused", "Escape in flight")
     if not visible("#pause"):

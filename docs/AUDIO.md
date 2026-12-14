@@ -31,7 +31,8 @@ const audio = createAudio();
   proximity,  // 0..1: 0 = no rock within 12 m, 1 = brushing it (under 1.5 m)
   pan,        // -1..1: which side the nearest rock is on (-1 left, +1 right)
   boosting,   // true while boost is on
-  biome,      // 0 desert, 1 glacier, 2 dusk, 3 volcanic, 4 neon night; fractional while crossfading
+  biome,      // 0 desert, 1 glacier, 2 dusk, 3 volcanic, 4 neon night; fractional while crossfading,
+              // in [0, 5): the canyon cycles, so 4..5 crossfades neon night back into desert
   dt,         // seconds since the last frame
 }
 ```

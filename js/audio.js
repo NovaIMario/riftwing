@@ -307,11 +307,12 @@ export function createAudio() {
     if (n) to(n.wMaster, a.muted ? 0 : a.volume * a.volume, 0.04);
   }
 
-  // The timbre of a (possibly fractional) biome: interpolate the two neighbouring presets.
+  // The timbre of a (possibly fractional) biome: interpolate the two neighbouring presets. The
+  // canyon cycles, so 4..5 crossfades neon night back into the desert.
   function applyBiome(x) {
     appliedBiome = x;
-    const i = Math.min(3, Math.floor(x)), f = x - i;
-    const A = BIOMES[i], B = BIOMES[i + 1];
+    const fl = Math.floor(x), f = x - fl, i = fl % 5;
+    const A = BIOMES[i], B = BIOMES[(i + 1) % 5];
     const saw = lerp(A.saw, B.saw, f), cut = lerp(A.cut, B.cut, f), q = lerp(A.q, B.q, f), det = lerp(A.det, B.det, f);
     for (let k = 0; k < n.tones.length; k++) {
       const v = n.tones[k];
@@ -349,7 +350,7 @@ export function createAudio() {
   }
 
   function startBar(sd) {
-    hb = clamp(Math.round(biome), 0, 4);             // the harmony follows the nearer biome
+    hb = Math.round(biome) % 5;                      // the harmony follows the nearer biome
     bar = (bar + 1) & 3;
     const b = BIOMES[hb], deg = b.prog[bar];
     for (let i = 0; i < 3; i++) chord[i] = b.root + semis(b, deg + 2 * i);
@@ -478,7 +479,8 @@ export function createAudio() {
         prox = clamp(num(s.proximity, 0), 0, 1);
         pan = clamp(num(s.pan, 0), -1, 1);
         boosting = !!s.boosting;
-        biome = clamp(num(s.biome, 0), 0, 4);
+        biome = num(s.biome, 0) % 5;                  // [0, 5): 4..5 is neon night turning back into desert
+        if (biome < 0) biome += 5;
         if (a.muted !== appliedMuted || a.volume !== appliedVolume) applyMaster();
 
         const now = ctx.currentTime;

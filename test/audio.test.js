@@ -218,7 +218,7 @@ test("600 update() calls after warm-up create no nodes", async () => {
     proximity: Math.abs(Math.sin(i / 23)),
     pan: Math.sin(i / 37),
     boosting: i % 150 < 40,
-    biome: (i / 600) * 4,
+    biome: (i / 600) * 5,   // through every crossfade, including neon night back into desert
   }));
   assert.equal(ctx.created - before, 0, "update() must not create nodes");
   noErrors(ctx);
